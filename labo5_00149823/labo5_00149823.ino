@@ -4,24 +4,25 @@
 #include "DHT.h"
 
 
-/******** MQTT ********/
+/*** MQTT ***/
 WiFiClient client;
 Adafruit_MQTT_Client mqtt(&client, AIO_SERVER, AIO_SERVERPORT, AIO_USERNAME, AIO_KEY);
 
-/******** Feeds ********/
+/*** Feeds ***/
 Adafruit_MQTT_Publish pubTemp = Adafruit_MQTT_Publish(&mqtt, AIO_USERNAME "/feeds/temperatura");
 Adafruit_MQTT_Publish pubHum  = Adafruit_MQTT_Publish(&mqtt, AIO_USERNAME "/feeds/humedad");
+
 Adafruit_MQTT_Publish pubAlarma = Adafruit_MQTT_Publish(&mqtt, AIO_USERNAME "/feeds/alarma");
 
-/******** Sensor DHT11 ********/
+/*** Sensor DHT11 ***/
 #define DHTPIN 25       // Pin donde conectas el DHT11
 #define DHTTYPE DHT11  // Tipo de sensor
 DHT dht(DHTPIN, DHTTYPE);
 
-/******** Sensor FC-51 ********/
+/*** Sensor FC-51 ***/
 const int PIN_FC51 = 14;
 
-/******** Funciones ********/
+/*** Funciones ***/
 void conectarWiFi() {
   Serial.print("Conectando a WiFi...");
   WiFi.begin(WLAN_SSID, WLAN_PASS);
@@ -51,7 +52,7 @@ void MQTT_connect() {
   Serial.println("¡Conectado!");
 }
 
-/******** Setup ********/
+/*** Setup ***/
 void setup() {
   Serial.begin(115200);
   dht.begin();      // Inicializa el sensor DHT
@@ -59,7 +60,7 @@ void setup() {
   conectarWiFi();
 }
 
-/******** Loop ********/
+/*** Loop ***/
 void loop() {
   MQTT_connect();
   mqtt.processPackets(100);
@@ -67,6 +68,9 @@ void loop() {
 
   float t = dht.readTemperature(); // en °C
   float h = dht.readHumidity();    // en %
+
+  int estado = digitalRead(PIN_FC51);
+  bool obstaculo = (estado == LOW);
 
   if (isnan(t) || isnan(h)) {
     Serial.println("Error leyendo DHT11");
@@ -77,13 +81,14 @@ void loop() {
     if (!pubHum.publish(h))  Serial.println("Error publicando humedad");
   }
 
-  int valorFC51 = digitalRead(PIN_FC51);
-  if (valorFC51 == LOW) {  
-    Serial.println("⚠️ Objeto detectado por el FC-51");
-    if (!pubAlarma.publish(1)) Serial.println("Error publicando alarma");
+  if (obstaculo) {
+    Serial.println("Objeto detectado");
+    pubAlarma.publish("Objeto detectado");
   } else {
-    if (!pubAlarma.publish(0)) Serial.println("Error publicando alarma");
+    Serial.println("Libre");
+    pubAlarma.publish("Libre");
   }
 
-  delay(10000); // 10 segundos → respeta el límite de Adafruit IO
+
+  delay(6000); // 10 segundos → respeta el límite de Adafruit IO
 }
